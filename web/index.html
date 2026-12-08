@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Vendas · NOAX Store</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca" id="marca" title="NOAX Store"></div>
+  <nav class="abas" role="tablist">
+    <button data-aba="vendas" class="ativa">Vendas do dia</button>
+    <button data-aba="graficos">Gráficos</button>
+    <button data-aba="cadastros">Cadastros</button>
+    <button data-aba="config">Configurações</button>
+  </nav>
+  <div class="data-nav">
+    <button id="diaAnt" class="icone" title="Dia anterior" aria-label="Dia anterior">‹</button>
+    <div class="data-box">
+      <input type="date" id="dataSel" aria-label="Dia">
+      <span id="dataSemana"></span>
+    </div>
+    <button id="diaProx" class="icone" title="Próximo dia" aria-label="Próximo dia">›</button>
+    <button id="btnHoje" class="sec">Hoje</button>
+  </div>
+</header>
+
+<main>
+  <!-- ======================== VENDAS ======================== -->
+  <section id="aba-vendas" class="aba ativa">
+    <div class="col-form card">
+      <div class="card-topo">
+        <h2 id="formTitulo">Nova venda</h2>
+        <span class="atalho">Enter registra</span>
+      </div>
+      <div id="avisoData" class="aviso oculto"></div>
+
+      <div class="campo">
+        <span class="rotulo">Vendedor</span>
+        <div id="optVendedores" class="opcoes"></div>
+      </div>
+
+      <div class="campo">
+        <label class="rotulo" for="fValor">Valor da venda</label>
+        <div class="valor-wrap">
+          <span>R$</span>
+          <input id="fValor" inputmode="decimal" placeholder="0,00" autocomplete="off">
+        </div>
+        <small id="valorEco" class="eco"></small>
+      </div>
+
+      <div class="campo">
+        <span class="rotulo">Forma de pagamento</span>
+        <div id="optFormas" class="opcoes grande"></div>
+      </div>
+
+      <div class="campo">
+        <span class="rotulo">Categoria <button class="link" id="addCatRapida" type="button">+ nova categoria</button></span>
+        <div id="optCategorias" class="opcoes chips"></div>
+      </div>
+
+      <div class="campo">
+        <label class="rotulo" for="fDesc">O que foi vendido</label>
+        <input id="fDesc" list="dlSugestoes" placeholder="Ex.: Capinha iPhone 13 transparente" autocomplete="off" maxlength="200">
+        <datalist id="dlSugestoes"></datalist>
+      </div>
+
+      <div class="campo linha">
+        <label class="rotulo" for="fHora">Horário</label>
+        <input id="fHora" type="time">
+      </div>
+
+      <div id="formErro" class="erro" role="alert"></div>
+      <div class="acoes">
+        <button id="btnSalvar" class="prim grande">Registrar venda</button>
+        <button id="btnCancelar" class="sec oculto">Cancelar (Esc)</button>
+      </div>
+    </div>
+
+    <div class="col-lista">
+      <div id="totais" class="totais"></div>
+
+      <div class="card">
+        <div class="card-topo">
+          <h2>Vendas registradas</h2>
+          <div class="filtros">
+            <input id="busca" type="search" placeholder="Buscar…" aria-label="Buscar venda">
+            <select id="filtroVend" aria-label="Filtrar vendedor"></select>
+            <select id="filtroForma" aria-label="Filtrar forma de pagamento"></select>
+            <button id="btnLixeira" class="sec peq" title="Vendas excluídas deste dia">Excluídas</button>
+          </div>
+        </div>
+        <div id="lista" class="lista"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-topo">
+          <h2>Conferência do caixa</h2>
+          <span class="dica">Digite o que a maquininha / gaveta mostra — o sistema aponta a diferença.</span>
+        </div>
+        <div id="conferencia"></div>
+      </div>
+    </div>
+
+    <div class="col-nota card">
+      <div class="card-topo">
+        <h2>Notinha</h2>
+        <div class="zoom" role="group" aria-label="Zoom da notinha">
+          <button id="zMenos" class="icone" title="Diminuir zoom">−</button>
+          <button id="zVal" class="sec peq" title="Voltar para 100%">100%</button>
+          <button id="zMais" class="icone" title="Aumentar zoom">+</button>
+        </div>
+      </div>
+      <div class="nota-scroll" id="notaScroll" title="Ctrl + roda do mouse para zoom">
+        <div class="papel" id="papel"></div>
+      </div>
+      <div class="legenda-nota"><span class="bolinha previa"></span> em digitação (não sai na impressão)</div>
+      <div class="acoes">
+        <button id="btnImprimir" class="prim">Imprimir na TM-T20</button>
+        <button id="btnImprimirWin" class="sec" title="Usa a janela de impressão do Windows">Imprimir pelo Windows</button>
+      </div>
+      <small id="impInfo" class="dica"></small>
+    </div>
+  </section>
+
+  <!-- ======================== GRÁFICOS ======================== -->
+  <section id="aba-graficos" class="aba">
+    <div class="card filtros-graf">
+      <div class="grupo-filtro">
+        <span class="rotulo">Período</span>
+        <div class="seg" id="gPeriodo">
+          <button data-v="dia" class="ativo">Dia selecionado</button>
+          <button data-v="7d">Últimos 7 dias</button>
+          <button data-v="mes">Este mês</button>
+          <button data-v="mespass">Mês passado</button>
+          <button data-v="ano">Este ano</button>
+          <button data-v="pers">Personalizado</button>
+        </div>
+        <div id="gIntervalo" class="intervalo oculto">
+          <input type="date" id="gDe" aria-label="De"> até <input type="date" id="gAte" aria-label="Até">
+        </div>
+      </div>
+      <div class="grupo-filtro">
+        <span class="rotulo">Agrupar por</span>
+        <div class="seg" id="gGrupo">
+          <button data-v="categoria" class="ativo">Categoria</button>
+          <button data-v="vendedor">Vendedor</button>
+          <button data-v="forma">Forma de pagamento</button>
+        </div>
+      </div>
+      <div class="grupo-filtro">
+        <span class="rotulo">Gráfico</span>
+        <div class="seg" id="gTipo">
+          <button data-v="pizza" class="ativo">Pizza</button>
+          <button data-v="barras">Barras</button>
+          <button data-v="linhas">Linhas</button>
+        </div>
+      </div>
+    </div>
+    <div id="gResumo" class="kpis"></div>
+    <div class="graf-grid">
+      <div class="card"><h2 id="gTitulo">Mais vendidos</h2><div id="grafico" class="grafico"></div></div>
+      <div class="card"><h2>Tabela</h2><div id="gTabela"></div></div>
+    </div>
+  </section>
+
+  <!-- ======================== CADASTROS ======================== -->
+  <section id="aba-cadastros" class="aba">
+    <div class="cad-grid">
+      <div class="card"><h2>Vendedores</h2><div id="cad-vendedores"></div></div>
+      <div class="card"><h2>Categorias</h2><div id="cad-categorias"></div></div>
+      <div class="card"><h2>Formas de pagamento</h2><div id="cad-formas"></div></div>
+    </div>
+    <p class="dica centro">Ao remover algo que já tem vendas, ele é apenas <b>desativado</b> (some das opções, mas o histórico continua certo). Dá para reativar a qualquer momento.</p>
+  </section>
+
+  <!-- ======================== CONFIG ======================== -->
+  <section id="aba-config" class="aba">
+    <div class="cfg-grid">
+      <div class="card">
+        <h2>Cabeçalho e rodapé da notinha</h2>
+        <label class="campo"><span class="rotulo">Logo – linha grande</span><input data-cfg="logo_linha1"></label>
+        <label class="campo"><span class="rotulo">Logo – linha pequena</span><input data-cfg="logo_linha2"></label>
+        <label class="campo"><span class="rotulo">Subtítulo (unidade)</span><input data-cfg="subtitulo"></label>
+        <label class="campo"><span class="rotulo">Título do relatório</span><input data-cfg="titulo_nota"></label>
+        <label class="campo"><span class="rotulo">Rodapé</span><textarea data-cfg="rodape" rows="2"></textarea></label>
+        <div class="checks">
+          <label><input type="checkbox" data-cfg="imprimir_logo"> Imprimir logo</label>
+          <label><input type="checkbox" data-cfg="nota_categorias"> Resumo por categoria</label>
+          <label><input type="checkbox" data-cfg="nota_conferencia"> Conferência do caixa</label>
+          <label><input type="checkbox" data-cfg="nota_assinatura"> Linha de assinatura</label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Impressora</h2>
+        <label class="campo"><span class="rotulo">Impressora térmica</span>
+          <div class="linha-inline">
+            <select data-cfg="impressora" id="cfgImpressora"></select>
+            <button id="btnAtualizarImp" class="sec peq">Atualizar lista</button>
+          </div>
+        </label>
+        <label class="campo"><span class="rotulo">Largura do papel</span>
+          <select data-cfg="colunas" data-num="1">
+            <option value="48">80 mm (48 colunas) – TM-T20 padrão</option>
+            <option value="42">80 mm (42 colunas – fonte maior)</option>
+            <option value="32">58 mm (32 colunas)</option>
+          </select>
+        </label>
+        <div class="checks">
+          <label><input type="checkbox" data-cfg="cortar_papel"> Cortar o papel no final</label>
+          <label><input type="checkbox" data-cfg="acentos"> Imprimir acentos (desmarque se sair caractere estranho)</label>
+        </div>
+        <div class="acoes"><button id="btnTeste" class="sec">Imprimir página de teste</button></div>
+      </div>
+      <div class="card">
+        <h2>Dados e backup</h2>
+        <p class="dica">O banco de dados fica em:<br><code id="pastaDados"></code></p>
+        <p class="dica">Um backup automático é feito uma vez por dia, ao abrir o programa.</p>
+        <div class="acoes">
+          <button id="btnBackup" class="sec">Fazer backup agora</button>
+          <button id="btnAbrirPasta" class="sec">Abrir pasta dos dados</button>
+        </div>
+        <h3>Exportar planilha (Excel)</h3>
+        <div class="linha-inline">
+          <input type="date" id="expDe" aria-label="De"> até <input type="date" id="expAte" aria-label="Até">
+          <button id="btnExportar" class="sec">Baixar CSV</button>
+        </div>
+        <h3>Programa</h3>
+        <p class="dica">Versão <span id="versao"></span>. Fechar a janela não encerra o sistema; use o botão abaixo para desligar de vez.</p>
+        <div class="acoes"><button id="btnEncerrar" class="perigo">Encerrar o sistema</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toasts" aria-live="polite"></div>
+<div id="areaImpressao"></div>
+
+<script src="logo.js"></script>
+<script src="nota.js"></script>
+<script src="graficos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<p align="center"><img src="recursos/icone.png" width="96" alt=""></p>
+
+# Organizador de Vendas — NOAX Store (Jd. Oriente)
+
+Substitui a caderneta de vendas da loja. Cada venda é registrada com **vendedor, valor, forma de pagamento (Pix, Débito, Crédito, Dinheiro) e o que foi vendido**, e a notinha do dia vai sendo montada na tela em tempo real. No fim do dia é só imprimir na **Epson TM-T20** e conferir com a maquininha.
+
+## Instalação
+
+1. Baixe o `OrganizadorNoax-Instalador-x.y.z.exe` na página de [Releases](https://github.com/FireGodis/OrganizadorNoax/releases).
+2. Execute e siga os passos (não precisa ser administrador).
+3. Abra pelo atalho **Organizador de Vendas NOAX**.
+
+Prefere sem instalar? Use o `OrganizadorNoax-Portatil.exe`: coloque numa pasta e execute. O banco fica na subpasta `dados` ao lado dele.
+
+> O Windows SmartScreen pode avisar que o programa é de um "editor desconhecido". Clique em **Mais informações → Executar assim mesmo**.
+
+## O que ele faz
+
+- **Registrar venda**: escolha o vendedor (fica lembrado), digite o valor, a forma de pagamento, a categoria e (opcional) a descrição. **Enter** registra.
+- **Notinha ao vivo** com zoom (botões ou Ctrl + rodinha). No topo dela já aparecem o **total do dia**, o total de **Pix, Débito, Crédito e Dinheiro** separados e o **total de cada vendedor**. A venda que está sendo digitada aparece destacada.
+- **Editar / excluir** vendas. As excluídas vão para "Excluídas" e podem ser restauradas.
+- **Conferência do caixa**: informe o fundo de troco e o que a maquininha/gaveta mostra. O sistema aponta as diferenças e dá dicas: venda não anotada, venda lançada na forma de pagamento errada, venda duplicada.
+- **Imprimir** direto na TM-T20 (ESC/POS, com logo e corte do papel) ou por qualquer impressora do Windows.
+- **Gráficos** de pizza, barras e linhas por categoria, vendedor ou forma de pagamento (dia, 7 dias, mês, ano ou período livre). Exemplo: *Capinhas: 35% das vendas: R$ 658,00*.
+- **Tudo editável**: vendedores, categorias, formas de pagamento (nome e cor), textos da notinha e largura do papel.
+- **Exportar** vendas para planilha (CSV, abre no Excel).
+
+## Onde ficam os dados
+
+Os dados ficam no arquivo `dados\vendas.db`, dentro da pasta do programa. A pasta abre pelo menu Iniciar → *Pasta dos dados* ou em **Configurações → Abrir pasta**.
+Um **backup automático** é feito todo dia em `dados\backups` (são guardados os últimos 90). Desinstalar o programa **não** apaga os dados.
+
+## Impressora Epson TM-T20
+
+1. Instale o driver da Epson (*EPSON TM-T20 Receipt*) normalmente no Windows.
+2. No programa, vá em **Configurações → Impressora** e escolha a TM-T20 (se ela estiver instalada, é escolhida automaticamente).
+3. Clique em **Imprimir página de teste**. Se a linha de números não ocupar a largura toda, ajuste **Colunas** (48 para papel de 80 mm, 32 para papel de 58 mm).
+4. Se os acentos saírem errados, desmarque **Imprimir acentos**.
+
+## Rodando pelo código-fonte
+
+Precisa só do Python 3.9+ (nenhuma biblioteca extra):
+
+```
+python app.py            # abre a janela
+python app.py --rede     # permite abrir pelo celular na mesma rede: http://IP-DO-PC:8765
+```
+
+Para gerar o executável e o instalador: `build.bat` (precisa de `pip install pyinstaller` e do [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
