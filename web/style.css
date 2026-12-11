@@ -298,3 +298,47 @@ main { flex: 1; padding: 16px 20px 24px; }
 }
 
 @media print { html { zoom: 1 !important; } }
+
+/* ---------- acesso pelo celular (config) ---------- */
+.chave-cel { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; margin: 12px 0; }
+.chave-cel input { width: 18px; height: 18px; }
+.cel-endereco { font-size: 13px; color: var(--texto-2); margin-bottom: 12px; }
+.cel-endereco b { color: var(--texto); font-variant-numeric: tabular-nums; }
+.cel-codigo-box { background: var(--painel-2); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.cel-codigo { font-size: 34px; font-weight: 800; letter-spacing: 6px; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.cel-codigo.ativo { color: var(--azul); }
+.cel-codigo-box button { background: var(--azul-forte); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 600; }
+.cel-lista { display: flex; flex-direction: column; gap: 6px; }
+.cel-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; background: var(--painel-2); border: 1px solid var(--borda); border-radius: 8px; }
+.cel-item small { display: block; color: var(--texto-3); font-size: 11px; margin-top: 2px; }
+.cel-apk b, #celApk b { color: var(--texto-2); word-break: break-all; }
+
+/* ---------- celular: esconde o que só existe no computador ---------- */
+.so-cel { display: none; }
+body.remoto .so-pc { display: none !important; }
+body.remoto .so-cel { display: inline; }
+
+/* ---------- telas de celular ---------- */
+@media (max-width: 760px) {
+  body { font-size: 15px; }
+  .topo { flex-wrap: wrap; gap: 8px 12px; padding: 8px 10px; }
+  .marca svg { height: 30px; }
+  .data-nav { margin-left: auto; }
+  .data-box input { padding: 4px 6px; font-size: 14px; }
+  .abas { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
+  .abas::-webkit-scrollbar { display: none; }
+  .abas button { padding: 8px 10px; white-space: nowrap; flex: 1 0 auto; }
+  main { padding: 10px 8px 80px; }
+  #aba-vendas.ativa { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .col-form, .col-nota { position: static; max-height: none; }
+  .col-nota { grid-column: auto; }
+  .card { padding: 12px; }
+  .atalho { display: none; }
+  .graf-grid, .cad-grid, .cfg-grid { grid-template-columns: minmax(0, 1fr); }
+  .linha-inline { flex-wrap: wrap; }
+  .totais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opcoes button { padding: 10px 12px; }
+  .valor-wrap input { font-size: 24px; }
+  .toast { max-width: calc(100vw - 24px); }
+  #toasts { bottom: 12px; width: calc(100vw - 24px); }
+}

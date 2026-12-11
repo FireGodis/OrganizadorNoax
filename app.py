@@ -7,29 +7,34 @@ guardado na própria pasta do aplicativo (pasta "dados").
 
 Uso:
     python app.py              -> inicia e abre o navegador
-    python app.py --rede       -> permite acesso por outros aparelhos da rede (celular)
+    (o acesso pelo celular é ligado em Configurações -> Acesso pelo celular e exige pareamento)
     python app.py --sem-navegador
 """
 import base64
 import csv
 import ctypes
 import datetime as dt
+import hashlib
 import io
 import json
+import secrets
 import os
 import socket
 import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import unicodedata
 import webbrowser
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSAO = "1.0.1"
+VERSAO = "1.1.0"
 PORTA = 8765
+PORTA_DESCOBERTA = 8766  # UDP: o app do celular procura o computador na rede
 
 # ---------------------------------------------------------------- caminhos
 if getattr(sys, "frozen", False):  # executável gerado pelo PyInstaller
@@ -79,6 +84,7 @@ CONFIG_PADRAO = {
     "nota_vendedores": True,
     "nota_conferencia": True,
     "nota_assinatura": True,
+    "acesso_celular": False,
 }
 
 
@@ -136,6 +142,9 @@ def iniciar_banco():
                 data TEXT PRIMARY KEY, fundo INTEGER NOT NULL DEFAULT 0,
                 conferido TEXT NOT NULL DEFAULT '{}', obs TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS aparelhos (
+                id INTEGER PRIMARY KEY, nome TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                criado TEXT NOT NULL, ultimo_acesso TEXT);
             """
         )
         if con.execute("SELECT COUNT(*) FROM vendedores").fetchone()[0] == 0:
@@ -237,7 +246,114 @@ def _cor(v):
 CADASTROS = {"vendedores": "vendedor_id", "categorias": "categoria_id", "formas": "forma_id"}
 
 
-def api(metodo, partes, q, corpo):
+# ---------------------------------------------------------------- acesso pelo celular
+# O celular só acessa depois de parear: o computador mostra um código de 6 dígitos
+# (vale 10 minutos, serve para UM aparelho e cai após 5 erros). Ao parear, o celular
+# recebe uma chave própria; o banco guarda só o hash dela e o PC pode revogá-la.
+PAREAMENTO = {"codigo": None, "expira": 0.0, "tentativas": 0}
+ULTIMO_REGISTRO = {}  # hash -> quando o último acesso foi gravado (evita gravar a cada requisição)
+ROTAS_SO_PC = {"encerrar", "abrir-pasta"}
+
+
+def _hash_token(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def ips_locais():
+    ips = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))  # não envia nada; só descobre a interface da rede
+            ips.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if ip not in ips and not ip.startswith("127."):
+                ips.append(ip)
+    except OSError:
+        pass
+    return ips
+
+
+def codigo_ativo():
+    p = PAREAMENTO
+    return p["codigo"] if p["codigo"] and time.time() < p["expira"] else None
+
+
+def info_celular(con):
+    cod = codigo_ativo()
+    return {
+        "ativo": bool(ler_config(con).get("acesso_celular")),
+        "ips": ips_locais(),
+        "porta": PORTA,
+        "codigo": cod,
+        "expira_em": max(0, int(PAREAMENTO["expira"] - time.time())) if cod else 0,
+        "aparelhos": linhas(con.execute(
+            "SELECT id, nome, criado, ultimo_acesso FROM aparelhos ORDER BY id DESC")),
+        "apk": os.path.isfile(os.path.join(WEB_DIR, "celular.apk")),
+    }
+
+
+def parear(con, corpo):
+    p = PAREAMENTO
+    cod = str(corpo.get("codigo") or "").strip().replace(" ", "")
+    if not codigo_ativo():
+        raise ApiError("Nenhum código ativo. No computador, vá em Configurações → Acesso pelo celular "
+                       "e clique em Gerar código.", 403)
+    if not secrets.compare_digest(cod, p["codigo"]):
+        p["tentativas"] += 1
+        if p["tentativas"] >= 5:
+            p["codigo"] = None
+            raise ApiError("Código errado 5 vezes. Gere um novo código no computador.", 403)
+        raise ApiError(f"Código incorreto. Restam {5 - p['tentativas']} tentativas.", 403)
+    nome = str(corpo.get("nome") or "").strip()[:40] or "Celular"
+    token = secrets.token_urlsafe(32)
+    con.execute("INSERT INTO aparelhos(nome, token_hash, criado, ultimo_acesso) VALUES (?,?,?,?)",
+                (nome, _hash_token(token), agora(), agora()))
+    p["codigo"] = None  # o código serve para um aparelho só
+    cfg = ler_config(con)
+    return {"token": token, "loja": f"{cfg.get('logo_linha1', '')} {cfg.get('logo_linha2', '')}".strip()}
+
+
+def aparelho_do_token(token):
+    if not token:
+        return None
+    h = _hash_token(token)
+    with LOCK, conectar() as con:
+        r = con.execute("SELECT id FROM aparelhos WHERE token_hash=?", (h,)).fetchone()
+        if not r:
+            return None
+        if time.time() - ULTIMO_REGISTRO.get(h, 0) > 60:
+            ULTIMO_REGISTRO[h] = time.time()
+            con.execute("UPDATE aparelhos SET ultimo_acesso=? WHERE id=?", (agora(), r["id"]))
+        return r["id"]
+
+
+def servico_descoberta():
+    """Responde ao app do celular que procura o computador na rede (UDP)."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("", PORTA_DESCOBERTA))
+    except OSError:
+        traceback.print_exc()
+        return
+    while True:
+        try:
+            dados, origem = s.recvfrom(256)
+            if dados.strip() != b"NOAX?":
+                continue
+            with LOCK, conectar() as con:
+                if not ler_config(con).get("acesso_celular"):
+                    continue
+            resp = json.dumps({"app": "noax", "porta": PORTA, "pc": socket.gethostname()})
+            s.sendto(b"NOAX!" + resp.encode("utf-8"), origem)
+        except Exception:  # noqa
+            time.sleep(1)
+
+
+def api(metodo, partes, q, corpo, remoto=False):
     recurso = partes[0] if partes else ""
     ident = partes[1] if len(partes) > 1 else None
     acao = partes[2] if len(partes) > 2 else None
@@ -254,8 +370,35 @@ def api(metodo, partes, q, corpo):
                 "categorias": linhas(con.execute("SELECT * FROM categorias ORDER BY nome COLLATE NOCASE")),
                 "formas": linhas(con.execute("SELECT * FROM formas ORDER BY id")),
                 "sugestoes": sug,
-                "pasta_dados": DATA_DIR,
+                "pasta_dados": "" if remoto else DATA_DIR,
+                "remoto": remoto,
             }
+
+        # ----- acesso pelo celular
+        if recurso == "celular":
+            if ident == "parear" and metodo == "POST":
+                return parear(con, corpo or {})
+            if ident == "ping" and metodo == "GET":
+                return {"ok": True, "versao": VERSAO}
+            if remoto:
+                raise ApiError("Isso só pode ser feito no computador da loja.", 403)
+            if metodo == "GET" and not ident:
+                return info_celular(con)
+            if metodo == "PUT" and not ident:
+                ativo = bool((corpo or {}).get("ativo"))
+                con.execute("INSERT INTO config(chave, valor) VALUES ('acesso_celular', ?) "
+                            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (json.dumps(ativo),))
+                if not ativo:
+                    PAREAMENTO["codigo"] = None
+                return info_celular(con)
+            if metodo == "POST" and ident == "codigo":
+                if not ler_config(con).get("acesso_celular"):
+                    raise ApiError("Ligue o acesso pelo celular primeiro.")
+                PAREAMENTO.update(codigo=f"{secrets.randbelow(1000000):06d}", expira=time.time() + 600, tentativas=0)
+                return info_celular(con)
+            if metodo == "DELETE" and ident:
+                con.execute("DELETE FROM aparelhos WHERE id=?", (int(ident),))
+                return info_celular(con)
 
         # ----- cadastros genéricos
         if recurso in CADASTROS:
@@ -367,12 +510,14 @@ def api(metodo, partes, q, corpo):
                 return ler_config(con)
             if metodo == "PUT":
                 for k, v in (corpo or {}).items():
-                    if k in CONFIG_PADRAO:
+                    if k in CONFIG_PADRAO and k != "acesso_celular":
                         con.execute("INSERT INTO config(chave, valor) VALUES (?,?) "
                                     "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (k, json.dumps(v)))
                 return ler_config(con)
 
     # rotas que não precisam do banco aberto
+    if remoto and recurso in ROTAS_SO_PC:
+        raise ApiError("Isso só pode ser feito no computador da loja.", 403)
     if recurso == "impressoras" and metodo == "GET":
         lista, padrao = listar_impressoras()
         return {"lista": lista, "padrao": padrao}
@@ -560,11 +705,24 @@ def imprimir_raw(nome, dados):
 # ---------------------------------------------------------------- HTTP
 TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml",
-         ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json"}
+         ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json",
+         ".apk": "application/vnd.android.package-archive"}
+
+PAGINA_SEM_ACESSO = """<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>NOAX Store</title>
+<body style="background:#0e1014;color:#eef0f4;font:16px system-ui,sans-serif;padding:32px;text-align:center">
+<h2>Celular não autorizado</h2><p>Use o aplicativo <b>NOAX Vendas</b> e digite o código de autorização
+que aparece no computador da loja (Configurações → Acesso pelo celular).</p>
+<p><a style="color:#5bb8e8" href="/celular.apk">Baixar o aplicativo</a></p></body></html>""".encode("utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "OrganizadorNoax/" + VERSAO
+    # HTTP/1.1 com conexão mantida: quem fecha é o cliente. Com HTTP/1.0 o servidor fechava logo
+    # depois de escrever e, em Wi-Fi mais lento, o celular perdia o fim dos arquivos maiores
+    # (net::ERR_CONTENT_LENGTH_MISMATCH). Toda resposta sai com Content-Length (ver _enviar).
+    protocol_version = "HTTP/1.1"
+    timeout = 60  # conexão parada por mais que isso é encerrada
 
     def log_message(self, *args):
         pass
@@ -594,18 +752,54 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status, obj):
         self._enviar(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+    def _token(self):
+        t = self.headers.get("X-Noax-Token")
+        if t:
+            return t.strip()
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "")
+            return c["noax_token"].value if "noax_token" in c else None
+        except Exception:  # noqa
+            return None
+
+    def _liberar_remoto(self, u):
+        """Pedidos que não vêm do próprio computador: só com o acesso ligado e o celular pareado."""
+        with LOCK, conectar() as con:
+            ativo = ler_config(con).get("acesso_celular")
+        if not ativo:
+            if u.path.startswith("/api/"):
+                self._json(403, {"erro": "O acesso pelo celular está desligado no computador."})
+            else:
+                self._enviar(403, PAGINA_SEM_ACESSO.replace("não autorizado".encode(), "desligado no computador".encode()),
+                             "text/html; charset=utf-8")
+            return False
+        if u.path in ("/api/celular/parear", "/celular.apk", "/icone.svg"):
+            return True
+        if aparelho_do_token(self._token()):
+            return True
+        if u.path.startswith("/api/"):
+            self._json(401, {"erro": "Celular não autorizado. Faça o pareamento de novo no aplicativo."})
+        else:
+            self._enviar(401, PAGINA_SEM_ACESSO, "text/html; charset=utf-8")
+        return False
+
     def _rota(self, metodo):
+        # lê o corpo inteiro antes de qualquer resposta, para a conexão seguir alinhada mesmo se o pedido for recusado
+        n = int(self.headers.get("Content-Length") or 0)
+        bruto = self.rfile.read(n) if n > 0 else b""
         u = urlparse(self.path)
+        ip = self.client_address[0]
+        remoto = not (ip.startswith("127.") or ip in ("::1", "::ffff:127.0.0.1"))
+        if remoto and not self._liberar_remoto(u):
+            return
         if u.path.startswith("/api/"):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             try:
                 corpo = None
-                if metodo in ("POST", "PUT"):
-                    n = int(self.headers.get("Content-Length") or 0)
-                    if n:
-                        corpo = json.loads(self.rfile.read(n).decode("utf-8"))
+                if metodo in ("POST", "PUT") and bruto:
+                    corpo = json.loads(bruto.decode("utf-8"))
                 partes = [p for p in u.path[5:].split("/") if p]
-                res = api(metodo, partes, q, corpo)
+                res = api(metodo, partes, q, corpo, remoto)
                 if isinstance(res, Bruto):
                     extra = {"Content-Disposition": f'attachment; filename="{res.nome}"'} if res.nome else None
                     self._enviar(200, res.dados, res.tipo, extra)
@@ -625,7 +819,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._enviar(404, b"Nao encontrado", "text/plain")
         with open(alvo, "rb") as f:
             dados = f.read()
-        self._enviar(200, dados, TIPOS.get(os.path.splitext(alvo)[1].lower(), "application/octet-stream"))
+        ext = os.path.splitext(alvo)[1].lower()
+        extra = {"Content-Disposition": 'attachment; filename="NOAX-Vendas.apk"'} if ext == ".apk" else None
+        self._enviar(200, dados, TIPOS.get(ext, "application/octet-stream"), extra)
 
 
 def abrir_janela(url):
@@ -668,8 +864,9 @@ def main():
         backup_diario()
     except Exception:  # noqa
         traceback.print_exc()
-    host = "0.0.0.0" if "--rede" in args else "127.0.0.1"
-    srv = ThreadingHTTPServer((host, PORTA), Handler)
+    # escuta na rede para o app do celular; quem não for o próprio PC precisa estar pareado
+    srv = ThreadingHTTPServer(("0.0.0.0", PORTA), Handler)
+    threading.Thread(target=servico_descoberta, daemon=True).start()
     print(f"Organizador de Vendas NOAX {VERSAO}")
     print(f"Banco de dados: {DB_PATH}")
     print(f"Abra no navegador: {url}")

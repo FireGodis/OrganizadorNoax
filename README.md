@@ -25,6 +25,16 @@ Prefere sem instalar? Use o `OrganizadorNoax-Portatil.exe`: coloque numa pasta e
 - **Tudo editável**: vendedores, categorias, formas de pagamento (nome e cor), textos da notinha e largura do papel.
 - **Exportar** vendas para planilha (CSV, abre no Excel).
 
+## Usar pelo celular (Android)
+
+O celular precisa estar **no mesmo Wi-Fi** do computador. Só entra quem for autorizado no computador.
+
+1. No computador: **Configurações → Acesso pelo celular**, ligue o acesso. Se o Windows perguntar sobre o firewall, permita em **redes privadas**.
+2. Baixe o app no celular: abra no navegador do celular o endereço mostrado ali (`http://IP-DO-PC:8765/celular.apk`) e instale (é preciso permitir "instalar apps desconhecidos").
+3. No computador, clique em **Gerar código**. No celular, toque em **Procurar** (ou digite o IP), coloque o código de 6 dígitos e toque em **Conectar**.
+
+O código vale 10 minutos e só uma vez. Para tirar o acesso de um celular, remova-o da lista em **Configurações → Acesso pelo celular**.
+
 ## Onde ficam os dados
 
 Os dados ficam no arquivo `dados\vendas.db`, dentro da pasta do programa. A pasta abre pelo menu Iniciar → *Pasta dos dados* ou em **Configurações → Abrir pasta**.
@@ -42,8 +52,7 @@ Um **backup automático** é feito todo dia em `dados\backups` (são guardados o
 Precisa só do Python 3.9+ (nenhuma biblioteca extra):
 
 ```
-python app.py            # abre a janela
-python app.py --rede     # permite abrir pelo celular na mesma rede: http://IP-DO-PC:8765
+python app.py            # abre a janela (o celular só entra depois de pareado)
 ```
 
-Para gerar o executável e o instalador: `build.bat` (precisa de `pip install pyinstaller` e do [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+Para gerar o executável, o instalador e o APK: `build.bat` (precisa de `pip install pyinstaller`, do [Inno Setup 6](https://jrsoftware.org/isinfo.php), do JDK 17+ e do Android SDK com build-tools e platform 34+; o código-fonte do app fica em `android/`).

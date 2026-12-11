@@ -76,7 +76,10 @@ async function iniciar() {
     Object.assign(S, { cfg: b.config, vendedores: b.vendedores, categorias: b.categorias, formas: b.formas, sugestoes: b.sugestoes });
     $('#pastaDados').textContent = b.pasta_dados;
     $('#versao').textContent = b.versao;
+    S.remoto = !!b.remoto;
+    document.body.classList.toggle('remoto', S.remoto);
   } catch (e) {
+    if (/autorizado/i.test(e.message) && window.NoaxApp) { window.NoaxApp.desparear(); return; }
     document.body.innerHTML = `<div style="padding:40px">Não foi possível conectar ao sistema. Abra o programa novamente.<br><small>${esc(e.message)}</small></div>`;
     return;
   }
@@ -87,6 +90,7 @@ async function iniciar() {
   $('#expAte').value = S.data;
   montarMarca();
   ligarEventos();
+  if (!S.remoto) carregarCelular();
   aplicarZoom();
   renderCadastros();
   renderConfig();
@@ -641,6 +645,62 @@ async function salvarCfg(dados) {
   } catch (e) { toast(e.message, 'erro'); }
 }
 
+// ------------------------------------------------------------------ acesso pelo celular
+let timerCelular = null;
+let ultimaQtdCelulares = -1;
+function dataBR(s) {
+  if (!s) return 'nunca';
+  const [d, h] = s.split(' ');
+  return d.split('-').reverse().join('/') + (h ? ' ' + h.slice(0, 5) : '');
+}
+function desenharCelular(c) {
+  $('#celAtivo').checked = c.ativo;
+  $('#celCorpo').hidden = !c.ativo;
+  $('#celIp').textContent = c.ips.length ? `${c.ips[0]}:${c.porta}` : 'sem rede';
+  $('#celIpOutros').textContent = c.ips.length > 1 ? `(se não achar, tente: ${c.ips.slice(1).join(', ')})` : '';
+  $('#celCodigo').textContent = c.codigo ? c.codigo.replace(/(\d{3})(\d{3})/, '$1 $2') : '— — —';
+  $('#celCodigo').classList.toggle('ativo', !!c.codigo);
+  clearInterval(timerCelular);
+  if (c.codigo) {
+    let resta = c.expira_em;
+    const tick = () => {
+      if (resta <= 0) { clearInterval(timerCelular); carregarCelular(); return; }
+      $('#celExpira').textContent = `Digite este código no celular. Vale por mais ${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, '0')} e serve para um celular.`;
+      resta--;
+    };
+    tick();
+    timerCelular = setInterval(() => { tick(); if (resta % 3 === 0) atualizarListaCelular(); }, 1000);
+  } else {
+    $('#celExpira').textContent = 'Clique em “Gerar código” e digite o número no celular.';
+  }
+  $('#celLista').innerHTML = c.aparelhos.length ? c.aparelhos.map(a => `
+    <div class="cel-item"><div><b>${esc(a.nome)}</b><small>Autorizado em ${dataBR(a.criado)} · último acesso ${dataBR(a.ultimo_acesso)}</small></div>
+    <button class="sec peq" data-revogar="${a.id}">Remover</button></div>`).join('')
+    : '<p class="dica">Nenhum celular autorizado ainda.</p>';
+  $$('[data-revogar]', $('#celLista')).forEach(b => b.onclick = async () => {
+    if (!confirm('Remover este celular? Ele perde o acesso na hora e vai precisar de um novo código.')) return;
+    try { const r = await api('DELETE', 'celular/' + b.dataset.revogar); ultimaQtdCelulares = r.aparelhos.length; desenharCelular(r); toast('Celular removido.'); }
+    catch (e) { toast(e.message, 'erro'); }
+  });
+  $('#celApk').innerHTML = c.apk && c.ips.length
+    ? `Para instalar o aplicativo, abra no navegador do celular: <b>http://${esc(c.ips[0])}:${c.porta}/celular.apk</b>`
+    : '';
+}
+async function atualizarListaCelular() {
+  try {
+    const c = await api('GET', 'celular');
+    if (c.aparelhos.length !== ultimaQtdCelulares) {
+      if (c.aparelhos.length > ultimaQtdCelulares) toast(`Celular “${c.aparelhos[0].nome}” autorizado!`);
+      ultimaQtdCelulares = c.aparelhos.length;
+      desenharCelular(c);
+    }
+  } catch (e) { /* ignora */ }
+}
+async function carregarCelular() {
+  try { const c = await api('GET', 'celular'); ultimaQtdCelulares = c.aparelhos.length; desenharCelular(c); }
+  catch (e) { toast(e.message, 'erro'); }
+}
+
 // ------------------------------------------------------------------ abas e eventos
 function trocarAba(aba) {
   $$('.abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
@@ -737,6 +797,14 @@ function ligarEventos() {
     const de = $('#expDe').value, ate = $('#expAte').value;
     if (!de || !ate) return toast('Escolha as datas.', 'aviso');
     location.href = `/api/exportar?de=${de}&ate=${ate}`;
+  };
+  $('#celAtivo').onchange = async e => {
+    try { desenharCelular(await api('PUT', 'celular', { ativo: e.target.checked })); }
+    catch (er) { toast(er.message, 'erro'); }
+  };
+  $('#btnCelCodigo').onclick = async () => {
+    try { desenharCelular(await api('POST', 'celular/codigo')); }
+    catch (e) { toast(e.message, 'erro'); }
   };
   $('#btnEncerrar').onclick = async () => {
     if (!confirm('Encerrar o sistema? Os dados já estão salvos.')) return;

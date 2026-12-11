@@ -33,7 +33,7 @@
     <div class="col-form card">
       <div class="card-topo">
         <h2 id="formTitulo">Nova venda</h2>
-        <span class="atalho">Enter registra</span>
+        <span class="atalho so-pc">Enter registra</span>
       </div>
       <div id="avisoData" class="aviso oculto"></div>
 
@@ -119,7 +119,7 @@
       <div class="legenda-nota"><span class="bolinha previa"></span> em digitação (não sai na impressão)</div>
       <div class="acoes">
         <button id="btnImprimir" class="prim">Imprimir na TM-T20</button>
-        <button id="btnImprimirWin" class="sec" title="Usa a janela de impressão do Windows">Imprimir pelo Windows</button>
+        <button id="btnImprimirWin" class="sec so-pc" title="Usa a janela de impressão do Windows">Imprimir pelo Windows</button>
       </div>
       <small id="impInfo" class="dica"></small>
     </div>
@@ -214,13 +214,29 @@
         </div>
         <div class="acoes"><button id="btnTeste" class="sec">Imprimir página de teste</button></div>
       </div>
+      <div class="card so-pc" id="cardCelular">
+        <h2>Acesso pelo celular</h2>
+        <p class="dica">Permite lançar e ver as vendas pelo aplicativo <b>NOAX Vendas</b> no celular, ligado no mesmo Wi-Fi da loja. Cada celular precisa ser autorizado com um código.</p>
+        <label class="chave-cel"><input type="checkbox" id="celAtivo"> Permitir acesso pelo celular</label>
+        <div id="celCorpo" hidden>
+          <div class="cel-endereco">Endereço deste computador: <b id="celIp">—</b> <small id="celIpOutros" class="dica"></small></div>
+          <div class="cel-codigo-box">
+            <div id="celCodigo" class="cel-codigo">— — —</div>
+            <div class="dica" id="celExpira">Clique em “Gerar código” e digite o número no celular.</div>
+            <button id="btnCelCodigo">Gerar código</button>
+          </div>
+          <h3>Celulares autorizados</h3>
+          <div id="celLista" class="cel-lista"></div>
+          <p class="dica" id="celApk"></p>
+        </div>
+      </div>
       <div class="card">
         <h2>Dados e backup</h2>
-        <p class="dica">O banco de dados fica em:<br><code id="pastaDados"></code></p>
+        <p class="dica so-pc">O banco de dados fica em:<br><code id="pastaDados"></code></p>
         <p class="dica">Um backup automático é feito uma vez por dia, ao abrir o programa.</p>
         <div class="acoes">
           <button id="btnBackup" class="sec">Fazer backup agora</button>
-          <button id="btnAbrirPasta" class="sec">Abrir pasta dos dados</button>
+          <button id="btnAbrirPasta" class="sec so-pc">Abrir pasta dos dados</button>
         </div>
         <h3>Exportar planilha (Excel)</h3>
         <div class="linha-inline">
@@ -237,8 +253,8 @@
           <span class="dica">Deixa tudo menor ou maior. Fica salvo neste computador.</span>
         </div>
         <h3>Programa</h3>
-        <p class="dica">Versão <span id="versao"></span>. Fechar a janela não encerra o sistema; use o botão abaixo para desligar de vez.</p>
-        <div class="acoes"><button id="btnEncerrar" class="perigo">Encerrar o sistema</button></div>
+        <p class="dica">Versão <span id="versao"></span>.<span class="so-pc"> Fechar a janela não encerra o sistema; use o botão abaixo para desligar de vez.</span><span class="so-cel"> Conectado ao computador da loja.</span></p>
+        <div class="acoes so-pc"><button id="btnEncerrar" class="perigo">Encerrar o sistema</button></div>
       </div>
     </div>
   </section>
