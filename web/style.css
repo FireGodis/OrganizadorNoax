@@ -296,3 +296,5 @@ main { flex: 1; padding: 16px 20px 24px; }
   #areaImpressao .previa { display: none; }
   #areaImpressao img.logo { width: 52mm; }
 }
+
+@media print { html { zoom: 1 !important; } }

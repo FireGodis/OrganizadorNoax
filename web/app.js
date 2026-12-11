@@ -58,7 +58,19 @@ function lerValor(txt) {
 const valorCampo = c => (c ? Nota.numBR(c) : '');
 
 // ------------------------------------------------------------------ início
+// ---------- escala geral da tela (salva no navegador)
+function aplicarEscala(v) {
+  v = Number(v) || 1;
+  document.documentElement.style.zoom = v;
+  localStorage.setItem('escalaTela', v);
+  const sel = document.getElementById('cfgEscala');
+  if (sel) sel.value = String(v);
+}
+aplicarEscala(localStorage.getItem('escalaTela') || 1);
+
 async function iniciar() {
+  const selEscala = document.getElementById('cfgEscala');
+  if (selEscala) { selEscala.value = String(Number(localStorage.getItem('escalaTela') || 1)); selEscala.onchange = () => aplicarEscala(selEscala.value); }
   try {
     const b = await api('GET', 'bootstrap');
     Object.assign(S, { cfg: b.config, vendedores: b.vendedores, categorias: b.categorias, formas: b.formas, sugestoes: b.sugestoes });

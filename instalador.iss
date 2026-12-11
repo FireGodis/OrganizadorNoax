@@ -2,7 +2,7 @@
 ; Compile com: "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador.iss
 
 #define AppNome "Organizador de Vendas NOAX"
-#define AppVersao "1.0.0"
+#define AppVersao "1.0.1"
 #define AppExe "OrganizadorNoax.exe"
 
 [Setup]

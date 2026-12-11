@@ -28,7 +28,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSAO = "1.0.0"
+VERSAO = "1.0.1"
 PORTA = 8765
 
 # ---------------------------------------------------------------- caminhos

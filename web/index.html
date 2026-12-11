@@ -227,6 +227,15 @@
           <input type="date" id="expDe" aria-label="De"> até <input type="date" id="expAte" aria-label="Até">
           <button id="btnExportar" class="sec">Baixar CSV</button>
         </div>
+        <h3>Escala da tela</h3>
+        <div class="linha-inline">
+          <select id="cfgEscala" aria-label="Escala da tela">
+            <option value="0.7">70%</option><option value="0.75">75%</option><option value="0.8">80%</option>
+            <option value="0.85">85%</option><option value="0.9">90%</option><option value="1">100% (normal)</option>
+            <option value="1.1">110%</option><option value="1.25">125%</option>
+          </select>
+          <span class="dica">Deixa tudo menor ou maior. Fica salvo neste computador.</span>
+        </div>
         <h3>Programa</h3>
         <p class="dica">Versão <span id="versao"></span>. Fechar a janela não encerra o sistema; use o botão abaixo para desligar de vez.</p>
         <div class="acoes"><button id="btnEncerrar" class="perigo">Encerrar o sistema</button></div>
