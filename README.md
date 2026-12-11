@@ -33,6 +33,8 @@ O celular precisa estar **no mesmo Wi-Fi** do computador. Só entra quem for aut
 2. Baixe o app no celular: abra no navegador do celular o endereço mostrado ali (`http://IP-DO-PC:8765/celular.apk`) e instale (é preciso permitir "instalar apps desconhecidos").
 3. No computador, clique em **Gerar código**. No celular, toque em **Procurar** (ou digite o IP), coloque o código de 6 dígitos e toque em **Conectar**.
 
+Tudo fica **sincronizado em tempo real**: uma venda ou alteração feita no celular aparece na hora no computador e nos outros celulares, e vice-versa.
+
 O código vale 10 minutos e só uma vez. Para tirar o acesso de um celular, remova-o da lista em **Configurações → Acesso pelo celular**.
 
 ## Onde ficam os dados

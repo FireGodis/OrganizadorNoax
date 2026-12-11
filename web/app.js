@@ -14,10 +14,12 @@ const S = {
 };
 
 // ------------------------------------------------------------------ utilidades
+// identifica esta tela, para não recarregar com as próprias alterações
+const CLIENTE = Math.random().toString(36).slice(2) + Date.now().toString(36);
 async function api(metodo, url, corpo) {
   const r = await fetch('/api/' + url, {
     method: metodo,
-    headers: corpo ? { 'Content-Type': 'application/json' } : {},
+    headers: Object.assign({ 'X-Noax-Cliente': CLIENTE }, corpo ? { 'Content-Type': 'application/json' } : {}),
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
   const j = await r.json().catch(() => ({}));
@@ -74,6 +76,7 @@ async function iniciar() {
   try {
     const b = await api('GET', 'bootstrap');
     Object.assign(S, { cfg: b.config, vendedores: b.vendedores, categorias: b.categorias, formas: b.formas, sugestoes: b.sugestoes });
+    S.rev = b.rev;
     $('#pastaDados').textContent = b.pasta_dados;
     $('#versao').textContent = b.versao;
     S.remoto = !!b.remoto;
@@ -95,6 +98,7 @@ async function iniciar() {
   renderCadastros();
   renderConfig();
   await carregarDia();
+  vigiarMudancas();
   setInterval(() => { if (!S.horaManual && !S.editId) $('#fHora').value = horaAgora(); }, 20000);
   $('#fValor').focus();
 }
@@ -102,7 +106,7 @@ async function iniciar() {
 function montarMarca() { $('#marca').innerHTML = Logo.svg(S.cfg); }
 
 // ------------------------------------------------------------------ dia
-async function carregarDia() {
+async function carregarDia(sinc = false) {
   $('#dataSel').value = S.data;
   $('#dataSemana').textContent = Nota.diaSemana(S.data) + (S.data === hojeISO() ? ' · hoje' : '');
   const [vendas, excl, caixa] = await Promise.all([
@@ -110,7 +114,10 @@ async function carregarDia() {
     api('GET', `vendas?data=${S.data}&excluidas=1`),
     api('GET', `caixa?data=${S.data}`),
   ]);
-  S.vendas = vendas; S.excluidas = excl; S.caixa = caixa;
+  // na sincronização, não apaga o que está sendo digitado na conferência do caixa
+  const digitandoCaixa = sinc && focoEm('#conferencia');
+  S.vendas = vendas; S.excluidas = excl;
+  if (!digitandoCaixa) S.caixa = caixa;
   if (S.editId && !S.vendas.some(v => v.id === S.editId)) cancelarEdicao();
   if (!S.editId && !S.horaManual) $('#fHora').value = horaAgora();
   const aviso = $('#avisoData');
@@ -118,9 +125,67 @@ async function carregarDia() {
     aviso.innerHTML = `Atenção: você está no dia <b>${Nota.dataBR(S.data)}</b>. Vendas novas serão gravadas nesse dia.`;
     aviso.classList.remove('oculto');
   } else aviso.classList.add('oculto');
-  renderTudoDia();
+  if (digitandoCaixa) { renderOpcoes(); renderTotais(); renderLista(); atualizarDiferencas(); renderNota(); pendente.add('#conferencia'); }
+  else renderTudoDia();
   if ($('#aba-graficos').classList.contains('ativa')) renderGraficos();
 }
+
+// ------------------------------------------------------------------ sincronização em tempo real
+// O computador avisa quando qualquer tela (PC ou celular) grava algo; as outras recarregam na hora.
+const focoEm = sel => { const a = document.activeElement; return !!(a && a !== document.body && a.closest(sel)); };
+const pendente = new Set(); // partes da tela que não foram redesenhadas porque alguém estava digitando nelas
+let sincronizando = null;
+
+async function vigiarMudancas() {
+  for (;;) {
+    try {
+      const r = await api('GET', `mudancas?rev=${S.rev ?? ''}`);
+      if (r.rev !== S.rev) {
+        const alheias = r.mudancas && r.mudancas.filter(m => m.origem !== CLIENTE);
+        S.rev = r.rev;
+        if (!alheias) await aplicarMudancas(null);
+        else if (alheias.length) await aplicarMudancas(new Set(alheias.map(m => m.tipo)));
+      }
+    } catch (e) {
+      if (/autorizado/i.test(e.message) && window.NoaxApp) { window.NoaxApp.desparear(); return; }
+      await new Promise(ok => setTimeout(ok, 3000)); // sem conexão: tenta de novo
+    }
+  }
+}
+
+async function aplicarMudancas(tipos) {
+  if (sincronizando) return sincronizando.then(() => aplicarMudancas(tipos));
+  const tem = t => !tipos || tipos.has(t);
+  sincronizando = (async () => {
+    try {
+      if (tem('celular') && !S.remoto) atualizarListaCelular();
+      if (!tem('vendas') && !tem('cadastros')) return;
+      const b = await api('GET', 'bootstrap');
+      Object.assign(S, { cfg: b.config, vendedores: b.vendedores, categorias: b.categorias, formas: b.formas, sugestoes: b.sugestoes });
+      if (tem('cadastros')) {
+        montarMarca();
+        if (focoEm('#aba-cadastros')) pendente.add('#aba-cadastros'); else renderCadastros();
+        if (focoEm('#aba-config')) pendente.add('#aba-config'); else renderConfigCampos();
+        const listas = { vendedor_id: S.vendedores, forma_id: S.formas, categoria_id: S.categorias };
+        Object.entries(listas).forEach(([c, lista]) => {
+          if (S.form[c] && !lista.some(x => x.id === S.form[c])) S.form[c] = null;
+        });
+      }
+      await carregarDia(true);
+    } catch (e) { /* tenta de novo na próxima mudança */ }
+    finally { sincronizando = null; }
+  })();
+  return sincronizando;
+}
+
+// quando a pessoa sai do campo, redesenha o que ficou esperando
+document.addEventListener('focusout', () => setTimeout(() => {
+  for (const sel of [...pendente]) {
+    if (focoEm(sel)) continue;
+    pendente.delete(sel);
+    aplicarMudancas(new Set(sel === '#conferencia' ? ['vendas'] : ['cadastros']));
+  }
+}, 400));
 
 function renderTudoDia() {
   renderOpcoes();
@@ -628,12 +693,15 @@ async function carregarImpressoras() {
   } catch (e) { toast(e.message, 'erro'); }
 }
 
-function renderConfig() {
+function renderConfigCampos() {
   $$('[data-cfg]').forEach(el => {
     const k = el.dataset.cfg;
     if (el.type === 'checkbox') el.checked = !!S.cfg[k];
     else if (k !== 'impressora') el.value = S.cfg[k] ?? '';
   });
+}
+function renderConfig() {
+  renderConfigCampos();
   carregarImpressoras();
 }
 

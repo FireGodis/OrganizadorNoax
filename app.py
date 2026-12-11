@@ -32,7 +32,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSAO = "1.1.0"
+VERSAO = "1.1.1"
 PORTA = 8765
 PORTA_DESCOBERTA = 8766  # UDP: o app do celular procura o computador na rede
 
@@ -353,6 +353,44 @@ def servico_descoberta():
             time.sleep(1)
 
 
+class Mudancas:
+    """Contador de alterações para sincronizar as telas (PC e celulares) em tempo real.
+
+    Cada tela fica esperando em /api/mudancas?rev=N; quando alguém grava algo, todas acordam e recarregam.
+    """
+    TIPOS = {"vendas": "vendas", "caixa": "vendas", "vendedores": "cadastros", "categorias": "cadastros",
+             "formas": "cadastros", "config": "cadastros", "celular": "celular"}
+
+    def __init__(self):
+        self.rev = int(time.time() * 1000)  # começa num número novo a cada abertura do programa
+        self.lista = []  # últimas alterações: (rev, tipo, origem)
+        self.cond = threading.Condition()
+
+    def marcar(self, recurso, origem):
+        tipo = self.TIPOS.get(recurso)
+        if not tipo:
+            return
+        with self.cond:
+            self.rev += 1
+            self.lista = (self.lista + [(self.rev, tipo, origem)])[-100:]
+            self.cond.notify_all()
+
+    def esperar(self, rev, limite=25.0):
+        with self.cond:
+            if rev is not None:
+                self.cond.wait_for(lambda: self.rev != rev, timeout=limite)
+            if rev is None or rev == self.rev:
+                novas = []
+            elif self.lista and rev >= self.lista[0][0] - 1 and rev < self.rev:
+                novas = [{"tipo": t, "origem": o} for r, t, o in self.lista if r > rev]
+            else:
+                novas = None  # perdeu o histórico (ou o programa reiniciou): recarrega tudo
+            return {"rev": self.rev, "mudancas": novas}
+
+
+MUDANCAS = Mudancas()
+
+
 def api(metodo, partes, q, corpo, remoto=False):
     recurso = partes[0] if partes else ""
     ident = partes[1] if len(partes) > 1 else None
@@ -363,7 +401,9 @@ def api(metodo, partes, q, corpo, remoto=False):
             sug = [r[0] for r in con.execute(
                 "SELECT descricao FROM vendas WHERE descricao<>'' AND excluida=0 "
                 "GROUP BY descricao ORDER BY MAX(id) DESC LIMIT 400")]
+            rev = MUDANCAS.rev
             return {
+                "rev": rev,
                 "versao": VERSAO,
                 "config": ler_config(con),
                 "vendedores": linhas(con.execute("SELECT * FROM vendedores ORDER BY nome COLLATE NOCASE")),
@@ -799,7 +839,12 @@ class Handler(BaseHTTPRequestHandler):
                 if metodo in ("POST", "PUT") and bruto:
                     corpo = json.loads(bruto.decode("utf-8"))
                 partes = [p for p in u.path[5:].split("/") if p]
+                if partes == ["mudancas"] and metodo == "GET":  # fora do LOCK: fica esperando até 25 s
+                    rev = q.get("rev")
+                    return self._json(200, MUDANCAS.esperar(int(rev) if rev and rev.isdigit() else None))
                 res = api(metodo, partes, q, corpo, remoto)
+                if metodo != "GET" and partes:
+                    MUDANCAS.marcar(partes[0], self.headers.get("X-Noax-Cliente", ""))
                 if isinstance(res, Bruto):
                     extra = {"Content-Disposition": f'attachment; filename="{res.nome}"'} if res.nome else None
                     self._enviar(200, res.dados, res.tipo, extra)
